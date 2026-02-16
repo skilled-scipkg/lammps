@@ -1,0 +1,19 @@
+{
+  "core_skills": [
+    "lammps-examples-and-tutorials",
+    "lammps-simulation-workflows",
+    "lammps-api-and-scripting",
+    "lammps-inputs-and-modeling",
+    "lammps-build-and-install",
+    "lammps-src"
+  ],
+  "evidence_dir": "skills/.evidence",
+  "files": [
+    "skills/.evidence/lammps-examples-and-tutorials.md",
+    "skills/.evidence/lammps-simulation-workflows.md",
+    "skills/.evidence/lammps-api-and-scripting.md",
+    "skills/.evidence/lammps-inputs-and-modeling.md",
+    "skills/.evidence/lammps-build-and-install.md",
+    "skills/.evidence/lammps-src.md"
+  ]
+}

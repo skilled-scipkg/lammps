@@ -1,0 +1,103 @@
+{
+  "compiled_package_id": "lammps",
+  "evidence": {
+    "core_skills": [
+      "lammps-examples-and-tutorials",
+      "lammps-simulation-workflows",
+      "lammps-api-and-scripting",
+      "lammps-inputs-and-modeling",
+      "lammps-build-and-install",
+      "lammps-src"
+    ],
+    "evidence_dir": "skills/.evidence",
+    "files": [
+      "skills/.evidence/lammps-examples-and-tutorials.md",
+      "skills/.evidence/lammps-simulation-workflows.md",
+      "skills/.evidence/lammps-api-and-scripting.md",
+      "skills/.evidence/lammps-inputs-and-modeling.md",
+      "skills/.evidence/lammps-build-and-install.md",
+      "skills/.evidence/lammps-src.md"
+    ]
+  },
+  "generation": {
+    "docs_only": false,
+    "generator_script": "sci-skills-generator/scripts/generate_skills_folder.py",
+    "max_skills": 30,
+    "return_code": 0,
+    "status": "ok"
+  },
+  "passes": [
+    {
+      "pass": 1,
+      "return_code": 0,
+      "status": "ok"
+    },
+    {
+      "pass": 2,
+      "return_code": 0,
+      "status": "ok"
+    },
+    {
+      "pass": 3,
+      "return_code": 0,
+      "status": "ok"
+    }
+  ],
+  "profile": {
+    "docs_dirs": [
+      "doc"
+    ],
+    "docs_only": false,
+    "notes": [
+      "Primary user/developer docs are under doc/ (including doc/src for Sphinx sources).",
+      "Main runnable tutorials/examples are in examples/; Python-focused examples are in python/examples/.",
+      "Primary test coverage roots are unittest/ (unit and integration style tests) and tools/regression-tests/."
+    ],
+    "package_name": "lammps",
+    "profile_path": "skills/.compile_profile.json",
+    "profile_source": "file",
+    "source_dirs": [
+      "src",
+      "lib",
+      "python",
+      "fortran"
+    ],
+    "test_dirs": [
+      "unittest",
+      "tools/regression-tests"
+    ],
+    "tutorial_dirs": [
+      "examples",
+      "python/examples"
+    ],
+    "warnings": []
+  },
+  "project_root": "/mnt/home/taoeli/fermilink_repos/.fermilink-auto-compile/lammps-lammps",
+  "validation": {
+    "core_skills_checked": [
+      "lammps-examples-and-tutorials",
+      "lammps-simulation-workflows",
+      "lammps-api-and-scripting",
+      "lammps-inputs-and-modeling",
+      "lammps-build-and-install",
+      "lammps-src"
+    ],
+    "docs_only": false,
+    "errors": [
+      "/mnt/home/taoeli/fermilink_repos/.fermilink-auto-compile/lammps-lammps/skills/lammps-examples-and-tutorials/SKILL.md: playbook missing required element containing 'convergence/validation'.",
+      "/mnt/home/taoeli/fermilink_repos/.fermilink-auto-compile/lammps-lammps/skills/lammps-simulation-workflows/SKILL.md: playbook missing required element containing 'convergence/validation'.",
+      "/mnt/home/taoeli/fermilink_repos/.fermilink-auto-compile/lammps-lammps/skills/lammps-api-and-scripting/SKILL.md: playbook missing required element containing 'convergence/validation'.",
+      "/mnt/home/taoeli/fermilink_repos/.fermilink-auto-compile/lammps-lammps/skills/lammps-inputs-and-modeling/SKILL.md: playbook missing required element containing 'convergence/validation'.",
+      "/mnt/home/taoeli/fermilink_repos/.fermilink-auto-compile/lammps-lammps/skills/lammps-build-and-install/SKILL.md: playbook missing required element containing 'convergence/validation'.",
+      "/mnt/home/taoeli/fermilink_repos/.fermilink-auto-compile/lammps-lammps/skills/lammps-src/SKILL.md: playbook missing required element containing 'convergence/validation'."
+    ],
+    "index_skills": [
+      "lammps-index"
+    ],
+    "ok": false,
+    "skills_total": 14,
+    "source_links_total": 311,
+    "topic_skills": 13,
+    "warnings": []
+  }
+}

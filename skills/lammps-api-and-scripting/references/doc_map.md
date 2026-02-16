@@ -1,0 +1,71 @@
+# lammps documentation map: API and Scripting
+
+Generated from documentation roots:
+- `doc`
+- `examples`
+- `python/examples`
+- `unittest`
+- `tools/regression-tests`
+
+Total docs grouped in this topic: 59
+
+## File inventory
+- `doc/src/pair_python.rst` | title: pair_style python command | headings: pair_style python command; Syntax; Examples
+- `doc/src/pair_lambda_zone_apip.rst` | title: pair_style lambda/zone/apip command | headings: pair_style lambda/zone/apip command; Syntax; Examples
+- `doc/src/improper_class2.rst` | title: improper_style class2 command | headings: improper_style class2 command; Syntax; Examples
+- `doc/src/angle_class2.rst` | title: angle_style class2 command | headings: angle_style class2 command; angle_style class2/p6 command; Syntax
+- `doc/src/Python_module.rst` | title: The ``lammps`` Python module | headings: The ``lammps`` Python module; The ``lammps`` class API; Additional components of the ``lammps`` module
+- `doc/src/Developer_platform.rst` | title: Platform abstraction functions | headings: Platform abstraction functions; Time functions; Platform information functions
+- `doc/src/pair_multi_lucy_rx.rst` | title: Density-dependent function (one or more comment or blank lines) | headings: Density-dependent function (one or more comment or blank lines); pair_style multi/lucy/rx command; Syntax
+- `doc/src/pair_multi_lucy.rst` | title: Density-dependent function (one or more comment or blank lines) | headings: Density-dependent function (one or more comment or blank lines); pair_style multi/lucy command; Syntax
+- `doc/src/pair_eam_apip.rst` | title: pair_style eam/apip command | headings: pair_style eam/apip command; pair_style eam/fs/apip command; Syntax
+- `doc/src/pair_pace_apip.rst` | title: pair_style pace/apip command | headings: pair_style pace/apip command; pair_style pace/fast/apip command; pair_style pace/precise/apip command
+- `doc/src/pair_fep_soft.rst` | title: pair_style lj/cut/soft command | headings: pair_style lj/cut/soft command; pair_style lj/cut/coul/cut/soft command; pair_style lj/cut/coul/long/soft command
+- `doc/src/pair_exp6_rx.rst` | title: exponential-6 parameters for various species      (one or more comment or blank lines) | headings: exponential-6 parameters for various species      (one or more comment or blank lines); POLYNOMIAL FILE          (one or more comment or blank lines); General Functional Form:
+- `doc/src/pair_cs.rst` | title: pair_style born/coul/dsf/cs command | headings: pair_style born/coul/dsf/cs command; pair_style born/coul/long/cs command; pair_style born/coul/wolf/cs command
+- `doc/src/pair_class2.rst` | title: pair_style lj/class2 command | headings: pair_style lj/class2 command; pair_style lj/class2/coul/cut command; pair_style lj/class2/coul/long command
+- `doc/src/fitpod_command.rst` | title: fitpod command | headings: fitpod command; Syntax; Examples
+- `doc/src/compute_tally.rst` | title: System with only pairwise interactions. | headings: System with only pairwise interactions.; Non-periodic boundaries in the x direction.; Has LeftLiquid and RightWall groups along x direction.
+- `doc/src/Packages_details.rst` | title: Package details | headings: Package details; ADIOS package; AMOEBA package
+- `doc/src/Modify_pair.rst` | title: Pair styles | headings: Pair styles; | Required                        | "pure" methods that *must* be overridden in a derived class         |; | compute                         | workhorse routine that computes pairwise interactions               |
+- `doc/src/Modify_bond.rst` | title: Bond, angle, dihedral, improper styles | headings: Bond, angle, dihedral, improper styles; | Required              | "pure" methods that *must* be overridden in a derived class         |; | compute               | compute the molecular interactions for all listed items             |
+- `doc/src/Developer_utils.rst` | title: DATE: 2015-02-19 UNITS: metal CONTRIBUTOR: Ray Shan CITATION: Streitz and Mintmire, Phys Rev B, 50, 11996-12003 (1994) | headings: DATE: 2015-02-19 UNITS: metal CONTRIBUTOR: Ray Shan CITATION: Streitz and Mintmire, Phys Rev B, 50, 11996-12003 (1994); X (eV)                J (eV)          gamma (1/\AA)   zeta (1/\AA)    Z (e); Utility functions
+- `doc/src/Developer_updating.rst` | title: Notes for updating code written for older LAMMPS versions | headings: Notes for updating code written for older LAMMPS versions; Setting flags in the constructor; Rename of pack/unpack_comm() to pack/unpack_forward_comm()
+- `doc/src/Developer_grid.rst` | title: Use of distributed grids within style classes | headings: Use of distributed grids within style classes; Style commands; Grid data allocation and access
+- `doc/src/dihedral_class2.rst` | title: dihedral_style class2 command | headings: dihedral_style class2 command; Syntax; Examples
+- `doc/src/bond_class2.rst` | title: bond_style class2 command | headings: bond_style class2 command; Syntax; Examples
+- `doc/src/Fortran.rst` | title: The :f:mod:`LIBLAMMPS` Fortran Module | headings: The :f:mod:`LIBLAMMPS` Fortran Module; Creating or deleting a LAMMPS object; Executing LAMMPS commands
+- `doc/src/Developer_write_command.rst` | title: Writing a new command style | headings: Writing a new command style; Case 1: Implementing the geturl command; Interfacing the *libcurl* library
+- `doc/src/Python_create.rst` | title: NOTE: argv[0] is set by the lammps class constructor | headings: NOTE: argv[0] is set by the lammps class constructor; create LAMMPS instance; get and print numerical version code
+- `doc/src/Library.rst` | title: LAMMPS Library Interfaces | headings: LAMMPS Library Interfaces; LAMMPS C Library API; LAMMPS Python API
+- `doc/src/Developer_atom.rst` | title: Accessing per-atom data | headings: Accessing per-atom data; Owned and ghost atoms; Atom indexing
+- `doc/src/Python_scatter.rst` | title: init in constructor | headings: init in constructor; or using a list; Scatter/gather operations
+- `doc/src/Python_neighbor.rst` | title: look up the neighbor list | headings: look up the neighbor list; print neighbor list contents; Neighbor list access
+- `doc/src/Howto_apip.rst` | title: Adaptive-precision interatomic potentials (APIP) | headings: Adaptive-precision interatomic potentials (APIP); Example; Implementing new APIP pair styles
+- `doc/src/Cplusplus.rst` | title: Using the C++ API directly | headings: Using the C++ API directly; Creating or deleting a LAMMPS object; Executing LAMMPS commands
+- `doc/src/Python_trouble.rst` | title: Troubleshooting | headings: Troubleshooting; Testing if Python can launch LAMMPS
+- `doc/src/Python_jupyter.rst` | title: Using LAMMPS in IPython notebooks and Jupyter | headings: Using LAMMPS in IPython notebooks and Jupyter; Interactive Python Examples
+- `doc/src/Python_config.rst` | title: write compressed dump file depending on available of options | headings: write compressed dump file depending on available of options; Configuration information
+- `doc/src/Developer_org.rst` | title: Source files | headings: Source files; Class topology
+- `doc/src/Python_properties.rst` | title: System properties | headings: System properties
+- `doc/src/Python_objects.rst` | title: Compute, fixes, variables | headings: Compute, fixes, variables
+- `doc/src/Python_head.rst` | title: Use Python with LAMMPS | headings: Use Python with LAMMPS
+- `doc/src/Python_formats.rst` | title: Output Readers | headings: Output Readers
+- `doc/src/Python_ext.rst` | title: Extending the Python interface | headings: Extending the Python interface
+- `doc/src/Python_error.rst` | title: Handling LAMMPS errors | headings: Handling LAMMPS errors
+- `doc/src/Python_call.rst` | title: Calling Python from LAMMPS | headings: Calling Python from LAMMPS
+- `doc/src/Library_utility.rst` | title: Utility functions | headings: Utility functions
+- `doc/src/Library_scatter.rst` | title: Scatter/gather operations | headings: Scatter/gather operations
+- `doc/src/Library_properties.rst` | title: System properties | headings: System properties
+- `doc/src/Library_objects.rst` | title: Computes, fixes, variables | headings: Computes, fixes, variables
+- `doc/src/Library_neighbor.rst` | title: Neighbor list access | headings: Neighbor list access
+- `doc/src/Library_execute.rst` | title: Executing commands | headings: Executing commands
+- `doc/src/Library_create.rst` | title: Creating or deleting a LAMMPS object | headings: Creating or deleting a LAMMPS object
+- `doc/src/Library_config.rst` | title: Configuration information | headings: Configuration information
+- `doc/src/Library_atoms.rst` | title: Per-atom properties | headings: Per-atom properties
+- `doc/src/Library_add.rst` | title: Extending the C API | headings: Extending the C API
+- `doc/src/Howto_mdi.rst` | title: Using LAMMPS with the MDI library for code coupling | headings: Using LAMMPS with the MDI library for code coupling
+- `doc/src/Howto_library.rst` | title: Library interface to LAMMPS | headings: Library interface to LAMMPS
+- `doc/src/Classes_lammps.rst` | title: LAMMPS Class | headings: LAMMPS Class
+- `doc/src/Classes_atom.rst` | title: LAMMPS Atom and AtomVec Base Classes | headings: LAMMPS Atom and AtomVec Base Classes
+- `doc/src/Classes.rst` | title: C++ base classes | headings: C++ base classes
