@@ -137,11 +137,10 @@ void AngleHarmonic::eval_one_type_hot(int nanglelist)
       const double delz2_0 = cache0.delz2;
       const double rsq1_0 = cache0.rsq1;
       const double rsq2_0 = cache0.rsq2;
-      const double r1_0 = cache0.r1;
-      const double r2_0 = cache0.r2;
+      const double r12_0 = cache0.r12;
 
       double c0 = delx1_0 * delx2_0 + dely1_0 * dely2_0 + delz1_0 * delz2_0;
-      c0 /= r1_0 * r2_0;
+      c0 /= r12_0;
       if (c0 > 1.0) c0 = 1.0;
       if (c0 < -1.0) c0 = -1.0;
       double s0 = sqrt(1.0 - c0 * c0);
@@ -151,7 +150,7 @@ void AngleHarmonic::eval_one_type_hot(int nanglelist)
       const double tk0 = coeff_k * dtheta0;
       const double a0 = -2.0 * tk0 * s0;
       const double a11_0 = a0 * c0 / rsq1_0;
-      const double a12_0 = -a0 / (r1_0 * r2_0);
+      const double a12_0 = -a0 / r12_0;
       const double a22_0 = a0 * c0 / rsq2_0;
       const double f1x0 = a11_0 * delx1_0 + a12_0 * delx2_0;
       const double f1y0 = a11_0 * dely1_0 + a12_0 * dely2_0;
@@ -177,11 +176,10 @@ void AngleHarmonic::eval_one_type_hot(int nanglelist)
       const double delz2_1 = cache1.delz2;
       const double rsq1_1 = cache1.rsq1;
       const double rsq2_1 = cache1.rsq2;
-      const double r1_1 = cache1.r1;
-      const double r2_1 = cache1.r2;
+      const double r12_1 = cache1.r12;
 
       double c1 = delx1_1 * delx2_1 + dely1_1 * dely2_1 + delz1_1 * delz2_1;
-      c1 /= r1_1 * r2_1;
+      c1 /= r12_1;
       if (c1 > 1.0) c1 = 1.0;
       if (c1 < -1.0) c1 = -1.0;
       double s1 = sqrt(1.0 - c1 * c1);
@@ -191,7 +189,7 @@ void AngleHarmonic::eval_one_type_hot(int nanglelist)
       const double tk1 = coeff_k * dtheta1;
       const double a1 = -2.0 * tk1 * s1;
       const double a11_1 = a1 * c1 / rsq1_1;
-      const double a12_1 = -a1 / (r1_1 * r2_1);
+      const double a12_1 = -a1 / r12_1;
       const double a22_1 = a1 * c1 / rsq2_1;
       const double f1x1 = a11_1 * delx1_1 + a12_1 * delx2_1;
       const double f1y1 = a11_1 * dely1_1 + a12_1 * dely2_1;
@@ -224,11 +222,10 @@ void AngleHarmonic::eval_one_type_hot(int nanglelist)
       const double delz2 = cache.delz2;
       const double rsq1 = cache.rsq1;
       const double rsq2 = cache.rsq2;
-      const double r1 = cache.r1;
-      const double r2 = cache.r2;
+      const double r12 = cache.r12;
 
       double c = delx1 * delx2 + dely1 * dely2 + delz1 * delz2;
-      c /= r1 * r2;
+      c /= r12;
       if (c > 1.0) c = 1.0;
       if (c < -1.0) c = -1.0;
 
@@ -240,7 +237,7 @@ void AngleHarmonic::eval_one_type_hot(int nanglelist)
       const double tk = coeff_k * dtheta;
       const double a = -2.0 * tk * s;
       const double a11 = a * c / rsq1;
-      const double a12 = -a / (r1 * r2);
+      const double a12 = -a / r12;
       const double a22 = a * c / rsq2;
 
       const double f1x = a11 * delx1 + a12 * delx2;

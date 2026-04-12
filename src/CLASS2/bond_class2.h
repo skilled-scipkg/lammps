@@ -27,8 +27,8 @@ BondStyle(class2,BondClass2);
 namespace LAMMPS_NS {
 
 struct BondClass2AngleHotEntry {
-  double delx1, dely1, delz1, rsq1, r1;
-  double delx2, dely2, delz2, rsq2, r2;
+  double delx1, dely1, delz1, rsq1;
+  double delx2, dely2, delz2, rsq2, r12;
 };
 
 extern std::vector<BondClass2AngleHotEntry> bond_class2_hot_angle_cache;
