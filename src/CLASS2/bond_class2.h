@@ -22,7 +22,19 @@ BondStyle(class2,BondClass2);
 
 #include "bond.h"
 
+#include <vector>
+
 namespace LAMMPS_NS {
+
+struct BondClass2AngleHotEntry {
+  double delx1, dely1, delz1, rsq1, r1;
+  double delx2, dely2, delz2, rsq2, r2;
+};
+
+extern std::vector<BondClass2AngleHotEntry> bond_class2_hot_angle_cache;
+extern bigint bond_class2_hot_angle_timestep;
+extern int bond_class2_hot_angle_nanglelist;
+extern bool bond_class2_hot_angle_valid;
 
 class BondClass2 : public Bond {
  public:

@@ -40,17 +40,15 @@ using int3_t = struct {
   int a, b, t;
 };
 
+using int4_t = struct {
+  int a, b, c, t;
+};
+
 namespace LAMMPS_NS {
-std::vector<int> bond_class2_hot_i1;
-std::vector<int> bond_class2_hot_i2;
-std::vector<double> bond_class2_hot_delx;
-std::vector<double> bond_class2_hot_dely;
-std::vector<double> bond_class2_hot_delz;
-std::vector<double> bond_class2_hot_rsq;
-std::vector<double> bond_class2_hot_r;
-bigint bond_class2_hot_timestep = -1;
-int bond_class2_hot_nbondlist = 0;
-bool bond_class2_hot_valid = false;
+std::vector<BondClass2AngleHotEntry> bond_class2_hot_angle_cache;
+bigint bond_class2_hot_angle_timestep = -1;
+int bond_class2_hot_angle_nanglelist = 0;
+bool bond_class2_hot_angle_valid = false;
 }    // namespace LAMMPS_NS
 
 /* ---------------------------------------------------------------------- */
@@ -83,7 +81,7 @@ void BondClass2::compute(int eflag, int vflag)
   int newton_bond = force->newton_bond;
   const int one_type = atom->nbondtypes == 1;
 
-  bond_class2_hot_valid = false;
+  bond_class2_hot_angle_valid = false;
 
   ev_init(eflag,vflag);
 
@@ -128,20 +126,22 @@ void BondClass2::eval_one_type_hot(int nbondlist)
   const auto *_noalias const x = (dbl3_t *) atom->x[0];
   auto *_noalias const f = (dbl3_t *) atom->f[0];    // NOLINT
   const int3_t *_noalias const bondlist = (int3_t *) neighbor->bondlist[0];
+  const int nanglelist = neighbor->nanglelist;
+  const bool maybe_angle_cache = nbondlist == 2 * nanglelist;
+  const int4_t *_noalias const anglelist = maybe_angle_cache ? (int4_t *) neighbor->anglelist[0] : nullptr;
   const double coeff_r0 = r0[1];
   const double coeff_2k2 = 2.0 * k2[1];
   const double coeff_3k3 = 3.0 * k3[1];
   const double coeff_4k4 = 4.0 * k4[1];
 
-  bond_class2_hot_i1.resize(nbondlist);
-  bond_class2_hot_i2.resize(nbondlist);
-  bond_class2_hot_delx.resize(nbondlist);
-  bond_class2_hot_dely.resize(nbondlist);
-  bond_class2_hot_delz.resize(nbondlist);
-  bond_class2_hot_rsq.resize(nbondlist);
-  bond_class2_hot_r.resize(nbondlist);
-  bond_class2_hot_nbondlist = nbondlist;
-  bond_class2_hot_timestep = update->ntimestep;
+  bool angle_cache_valid = maybe_angle_cache;
+  if (maybe_angle_cache) {
+    bond_class2_hot_angle_cache.resize(nanglelist);
+    bond_class2_hot_angle_nanglelist = nanglelist;
+    bond_class2_hot_angle_timestep = update->ntimestep;
+  } else {
+    bond_class2_hot_angle_nanglelist = 0;
+  }
 
   int n = 0;
 
@@ -164,20 +164,43 @@ void BondClass2::eval_one_type_hot(int nbondlist)
     const double r0 = sqrt(rsq0);
     const double r1 = sqrt(rsq1);
 
-    bond_class2_hot_i1[n] = i1_0;
-    bond_class2_hot_i2[n] = i2_0;
-    bond_class2_hot_delx[n] = delx0;
-    bond_class2_hot_dely[n] = dely0;
-    bond_class2_hot_delz[n] = delz0;
-    bond_class2_hot_rsq[n] = rsq0;
-    bond_class2_hot_r[n] = r0;
-    bond_class2_hot_i1[n + 1] = i1_1;
-    bond_class2_hot_i2[n + 1] = i2_1;
-    bond_class2_hot_delx[n + 1] = delx1;
-    bond_class2_hot_dely[n + 1] = dely1;
-    bond_class2_hot_delz[n + 1] = delz1;
-    bond_class2_hot_rsq[n + 1] = rsq1;
-    bond_class2_hot_r[n + 1] = r1;
+    if (angle_cache_valid) {
+      const int angle_index = n >> 1;
+      const int angle_i1 = anglelist[angle_index].a;
+      const int angle_i2 = anglelist[angle_index].b;
+      const int angle_i3 = anglelist[angle_index].c;
+
+      if (i1_0 == angle_i2 && i1_1 == angle_i2) {
+        auto &cache = bond_class2_hot_angle_cache[angle_index];
+        if (i2_0 == angle_i1 && i2_1 == angle_i3) {
+          cache.delx1 = -delx0;
+          cache.dely1 = -dely0;
+          cache.delz1 = -delz0;
+          cache.rsq1 = rsq0;
+          cache.r1 = r0;
+          cache.delx2 = -delx1;
+          cache.dely2 = -dely1;
+          cache.delz2 = -delz1;
+          cache.rsq2 = rsq1;
+          cache.r2 = r1;
+        } else if (i2_0 == angle_i3 && i2_1 == angle_i1) {
+          cache.delx1 = -delx1;
+          cache.dely1 = -dely1;
+          cache.delz1 = -delz1;
+          cache.rsq1 = rsq1;
+          cache.r1 = r1;
+          cache.delx2 = -delx0;
+          cache.dely2 = -dely0;
+          cache.delz2 = -delz0;
+          cache.rsq2 = rsq0;
+          cache.r2 = r0;
+        } else {
+          angle_cache_valid = false;
+        }
+      } else {
+        angle_cache_valid = false;
+      }
+    }
 
     const double dr0 = r0 - coeff_r0;
     const double dr1 = r1 - coeff_r0;
@@ -226,14 +249,6 @@ void BondClass2::eval_one_type_hot(int nbondlist)
     const double rsq = delx * delx + dely * dely + delz * delz;
     const double r = sqrt(rsq);
 
-    bond_class2_hot_i1[n] = i1;
-    bond_class2_hot_i2[n] = i2;
-    bond_class2_hot_delx[n] = delx;
-    bond_class2_hot_dely[n] = dely;
-    bond_class2_hot_delz[n] = delz;
-    bond_class2_hot_rsq[n] = rsq;
-    bond_class2_hot_r[n] = r;
-
     const double dr = r - coeff_r0;
     const double dr2 = dr * dr;
     const double dr3 = dr2 * dr;
@@ -254,7 +269,7 @@ void BondClass2::eval_one_type_hot(int nbondlist)
     f[i2].z -= fz;
   }
 
-  bond_class2_hot_valid = true;
+  bond_class2_hot_angle_valid = angle_cache_valid;
 }
 
 template <int EVFLAG, int EFLAG, int NEWTON_BOND>
