@@ -72,6 +72,11 @@ void BondClass2::compute(int eflag, int vflag)
 
   if (nbondlist <= 0) return;
 
+  if (one_type && !evflag && newton_bond) {
+    eval_one_type_hot(nbondlist);
+    return;
+  }
+
   if (one_type) {
     if (evflag) {
       if (eflag) {
@@ -98,6 +103,103 @@ void BondClass2::compute(int eflag, int vflag)
       if (newton_bond) eval<0,0,1>(nbondlist);
       else eval<0,0,0>(nbondlist);
     }
+  }
+}
+
+void BondClass2::eval_one_type_hot(int nbondlist)
+{
+  const auto *_noalias const x = (dbl3_t *) atom->x[0];
+  auto *_noalias const f = (dbl3_t *) atom->f[0];    // NOLINT
+  const int3_t *_noalias const bondlist = (int3_t *) neighbor->bondlist[0];
+  const double coeff_r0 = r0[1];
+  const double coeff_2k2 = 2.0 * k2[1];
+  const double coeff_3k3 = 3.0 * k3[1];
+  const double coeff_4k4 = 4.0 * k4[1];
+
+  int n = 0;
+
+  // Two-way unrolling gives the compiler more independent exact work around the sqrt/div pair.
+  for (; n + 1 < nbondlist; n += 2) {
+    const int i1_0 = bondlist[n].a;
+    const int i2_0 = bondlist[n].b;
+    const int i1_1 = bondlist[n + 1].a;
+    const int i2_1 = bondlist[n + 1].b;
+
+    const double delx0 = x[i1_0].x - x[i2_0].x;
+    const double dely0 = x[i1_0].y - x[i2_0].y;
+    const double delz0 = x[i1_0].z - x[i2_0].z;
+    const double delx1 = x[i1_1].x - x[i2_1].x;
+    const double dely1 = x[i1_1].y - x[i2_1].y;
+    const double delz1 = x[i1_1].z - x[i2_1].z;
+
+    const double rsq0 = delx0 * delx0 + dely0 * dely0 + delz0 * delz0;
+    const double rsq1 = delx1 * delx1 + dely1 * dely1 + delz1 * delz1;
+    const double r0 = sqrt(rsq0);
+    const double r1 = sqrt(rsq1);
+    const double dr0 = r0 - coeff_r0;
+    const double dr1 = r1 - coeff_r0;
+    const double dr20 = dr0 * dr0;
+    const double dr21 = dr1 * dr1;
+    const double dr30 = dr20 * dr0;
+    const double dr31 = dr21 * dr1;
+
+    const double de_bond0 = coeff_2k2 * dr0 + coeff_3k3 * dr20 + coeff_4k4 * dr30;
+    const double de_bond1 = coeff_2k2 * dr1 + coeff_3k3 * dr21 + coeff_4k4 * dr31;
+    double fbond0, fbond1;
+    if (r0 > 0.0) fbond0 = -de_bond0 / r0;
+    else fbond0 = 0.0;
+    if (r1 > 0.0) fbond1 = -de_bond1 / r1;
+    else fbond1 = 0.0;
+
+    const double fx0 = delx0 * fbond0;
+    const double fy0 = dely0 * fbond0;
+    const double fz0 = delz0 * fbond0;
+    f[i1_0].x += fx0;
+    f[i1_0].y += fy0;
+    f[i1_0].z += fz0;
+    f[i2_0].x -= fx0;
+    f[i2_0].y -= fy0;
+    f[i2_0].z -= fz0;
+
+    const double fx1 = delx1 * fbond1;
+    const double fy1 = dely1 * fbond1;
+    const double fz1 = delz1 * fbond1;
+    f[i1_1].x += fx1;
+    f[i1_1].y += fy1;
+    f[i1_1].z += fz1;
+    f[i2_1].x -= fx1;
+    f[i2_1].y -= fy1;
+    f[i2_1].z -= fz1;
+  }
+
+  for (; n < nbondlist; n++) {
+    const int i1 = bondlist[n].a;
+    const int i2 = bondlist[n].b;
+
+    const double delx = x[i1].x - x[i2].x;
+    const double dely = x[i1].y - x[i2].y;
+    const double delz = x[i1].z - x[i2].z;
+
+    const double rsq = delx * delx + dely * dely + delz * delz;
+    const double r = sqrt(rsq);
+    const double dr = r - coeff_r0;
+    const double dr2 = dr * dr;
+    const double dr3 = dr2 * dr;
+
+    const double de_bond = coeff_2k2 * dr + coeff_3k3 * dr2 + coeff_4k4 * dr3;
+    double fbond;
+    if (r > 0.0) fbond = -de_bond / r;
+    else fbond = 0.0;
+
+    const double fx = delx * fbond;
+    const double fy = dely * fbond;
+    const double fz = delz * fbond;
+    f[i1].x += fx;
+    f[i1].y += fy;
+    f[i1].z += fz;
+    f[i2].x -= fx;
+    f[i2].y -= fy;
+    f[i2].z -= fz;
   }
 }
 

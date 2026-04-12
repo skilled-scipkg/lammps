@@ -43,6 +43,7 @@ class AngleHarmonic : public Angle {
 
   virtual void allocate();
   template <int EVFLAG, int EFLAG, int NEWTON_BOND> void eval(int);
+  template <int EVFLAG, int EFLAG, int NEWTON_BOND> void eval_one_type(int);
 };
 
 }    // namespace LAMMPS_NS
