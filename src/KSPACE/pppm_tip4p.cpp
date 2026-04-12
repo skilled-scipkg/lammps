@@ -34,6 +34,14 @@ using namespace MathConst;
 static constexpr FFT_SCALAR ZEROF = 0.0;
 static constexpr int OFFSET = 16384;
 
+using dbl3_t = struct {
+  double x, y, z;
+};
+
+using int3_t = struct {
+  int a, b, t;
+};
+
 /* ---------------------------------------------------------------------- */
 
 PPPMTIP4P::PPPMTIP4P(LAMMPS *lmp) : PPPM(lmp)
@@ -113,11 +121,15 @@ void PPPMTIP4P::find_M_cached(int i, int &iH1, int &iH2, double *&xM)
 void PPPMTIP4P::particle_map()
 {
   int nx,ny,nz,iH1,iH2;
-  double *xi,*xM;
+  double *xM;
 
   int *type = atom->type;
-  double **x = atom->x;
+  const auto * _noalias const x = (dbl3_t *) atom->x[0];
+  auto * _noalias const p2g = (int3_t *) part2grid[0];
   int nlocal = atom->nlocal;
+  const double boxlox = boxlo[0];
+  const double boxloy = boxlo[1];
+  const double boxloz = boxlo[2];
 
   if (nlocal > 0) {
     grow_tip4p_cache();
@@ -129,22 +141,29 @@ void PPPMTIP4P::particle_map()
 
   int flag = 0;
   for (int i = 0; i < nlocal; i++) {
+    double xix, xiy, xiz;
     if (type[i] == typeO) {
       find_M_cached(i,iH1,iH2,xM);
-      xi = xM;
-    } else xi = x[i];
+      xix = xM[0];
+      xiy = xM[1];
+      xiz = xM[2];
+    } else {
+      xix = x[i].x;
+      xiy = x[i].y;
+      xiz = x[i].z;
+    }
 
     // (nx,ny,nz) = global coords of grid pt to "lower left" of charge
     // current particle coord can be outside global and local box
     // add/subtract OFFSET to avoid int(-0.75) = 0 when want it to be -1
 
-    nx = static_cast<int> ((xi[0]-boxlo[0])*delxinv+shift) - OFFSET;
-    ny = static_cast<int> ((xi[1]-boxlo[1])*delyinv+shift) - OFFSET;
-    nz = static_cast<int> ((xi[2]-boxlo[2])*delzinv+shift) - OFFSET;
+    nx = static_cast<int> ((xix-boxlox)*delxinv+shift) - OFFSET;
+    ny = static_cast<int> ((xiy-boxloy)*delyinv+shift) - OFFSET;
+    nz = static_cast<int> ((xiz-boxloz)*delzinv+shift) - OFFSET;
 
-    part2grid[i][0] = nx;
-    part2grid[i][1] = ny;
-    part2grid[i][2] = nz;
+    p2g[i].a = nx;
+    p2g[i].b = ny;
+    p2g[i].t = nz;
 
     // check that entire stencil around nx,ny,nz will fit in my 3d brick
 
@@ -169,11 +188,11 @@ void PPPMTIP4P::make_rho()
 {
   int l,m,n,nx,ny,nz,iH1,iH2;
   FFT_SCALAR dx,dy,dz,x0,y0,z0;
-  double *xi,*xM;
+  double *xM;
 
   // clear 3d density array
 
-  FFT_SCALAR *density = &density_brick[nzlo_out][nylo_out][nxlo_out];
+  FFT_SCALAR * _noalias const density = &density_brick[nzlo_out][nylo_out][nxlo_out];
   std::memset(density,0,ngrid*sizeof(FFT_SCALAR));
 
   // loop over my charges, add their contribution to nearby grid points
@@ -183,24 +202,35 @@ void PPPMTIP4P::make_rho()
 
   int *type = atom->type;
   double *q = atom->q;
-  double **x = atom->x;
+  const auto * _noalias const x = (dbl3_t *) atom->x[0];
+  const auto * _noalias const p2g = (int3_t *) part2grid[0];
   int nlocal = atom->nlocal;
   const int nx_out = nxhi_out - nxlo_out + 1;
   const int ny_out = nyhi_out - nylo_out + 1;
   const int nyz_out = nx_out * ny_out;
+  const double boxlox = boxlo[0];
+  const double boxloy = boxlo[1];
+  const double boxloz = boxlo[2];
 
   for (int i = 0; i < nlocal; i++) {
+    double xix, xiy, xiz;
     if (type[i] == typeO) {
       find_M_cached(i,iH1,iH2,xM);
-      xi = xM;
-    } else xi = x[i];
+      xix = xM[0];
+      xiy = xM[1];
+      xiz = xM[2];
+    } else {
+      xix = x[i].x;
+      xiy = x[i].y;
+      xiz = x[i].z;
+    }
 
-    nx = part2grid[i][0];
-    ny = part2grid[i][1];
-    nz = part2grid[i][2];
-    dx = nx+shiftone - (xi[0]-boxlo[0])*delxinv;
-    dy = ny+shiftone - (xi[1]-boxlo[1])*delyinv;
-    dz = nz+shiftone - (xi[2]-boxlo[2])*delzinv;
+    nx = p2g[i].a;
+    ny = p2g[i].b;
+    nz = p2g[i].t;
+    dx = nx+shiftone - (xix-boxlox)*delxinv;
+    dy = ny+shiftone - (xiy-boxloy)*delyinv;
+    dz = nz+shiftone - (xiz-boxloz)*delzinv;
 
     compute_rho1d(dx,dy,dz);
 
@@ -229,7 +259,6 @@ void PPPMTIP4P::fieldforce_ik()
   int i,l,m,n,nx,ny,nz,iH1,iH2;
   FFT_SCALAR dx,dy,dz,x0,y0,z0;
   FFT_SCALAR ekx,eky,ekz;
-  double *xi;
   double *xM;
   double fx,fy,fz;
 
@@ -239,8 +268,9 @@ void PPPMTIP4P::fieldforce_ik()
   // (mx,my,mz) = global coords of moving stencil pt
   // ek = 3 components of E-field on particle
   double *q = atom->q;
-  double **x = atom->x;
-  double **f = atom->f;
+  const auto * _noalias const x = (dbl3_t *) atom->x[0];
+  auto * _noalias const f = (dbl3_t *) atom->f[0];
+  const auto * _noalias const p2g = (int3_t *) part2grid[0];
   const double half_alpha = 0.5 * alpha;
   const double one_minus_alpha = 1.0 - alpha;
   const int zforce_active = (slabflag != 2);
@@ -253,19 +283,29 @@ void PPPMTIP4P::fieldforce_ik()
   const int nx_out = nxhi_out - nxlo_out + 1;
   const int ny_out = nyhi_out - nylo_out + 1;
   const int nyz_out = nx_out * ny_out;
+  const double boxlox = boxlo[0];
+  const double boxloy = boxlo[1];
+  const double boxloz = boxlo[2];
 
   for (i = 0; i < nlocal; i++) {
+    double xix, xiy, xiz;
     if (type[i] == typeO) {
       find_M_cached(i,iH1,iH2,xM);
-      xi = xM;
-    } else xi = x[i];
+      xix = xM[0];
+      xiy = xM[1];
+      xiz = xM[2];
+    } else {
+      xix = x[i].x;
+      xiy = x[i].y;
+      xiz = x[i].z;
+    }
 
-    nx = part2grid[i][0];
-    ny = part2grid[i][1];
-    nz = part2grid[i][2];
-    dx = nx+shiftone - (xi[0]-boxlo[0])*delxinv;
-    dy = ny+shiftone - (xi[1]-boxlo[1])*delyinv;
-    dz = nz+shiftone - (xi[2]-boxlo[2])*delzinv;
+    nx = p2g[i].a;
+    ny = p2g[i].b;
+    nz = p2g[i].t;
+    dx = nx+shiftone - (xix-boxlox)*delxinv;
+    dy = ny+shiftone - (xiy-boxloy)*delyinv;
+    dz = nz+shiftone - (xiz-boxloz)*delzinv;
 
     compute_rho1d(dx,dy,dz);
 
@@ -290,26 +330,26 @@ void PPPMTIP4P::fieldforce_ik()
 
     const double qfactor = qqrd2e * scale * q[i];
     if (type[i] != typeO) {
-      f[i][0] += qfactor*ekx;
-      f[i][1] += qfactor*eky;
-      if (zforce_active) f[i][2] += qfactor*ekz;
+      f[i].x += qfactor*ekx;
+      f[i].y += qfactor*eky;
+      if (zforce_active) f[i].z += qfactor*ekz;
 
     } else {
       fx = qfactor * ekx;
       fy = qfactor * eky;
       fz = qfactor * ekz;
 
-      f[i][0] += fx * one_minus_alpha;
-      f[i][1] += fy * one_minus_alpha;
-      if (zforce_active) f[i][2] += fz * one_minus_alpha;
+      f[i].x += fx * one_minus_alpha;
+      f[i].y += fy * one_minus_alpha;
+      if (zforce_active) f[i].z += fz * one_minus_alpha;
 
-      f[iH1][0] += half_alpha * fx;
-      f[iH1][1] += half_alpha * fy;
-      if (zforce_active) f[iH1][2] += half_alpha * fz;
+      f[iH1].x += half_alpha * fx;
+      f[iH1].y += half_alpha * fy;
+      if (zforce_active) f[iH1].z += half_alpha * fz;
 
-      f[iH2][0] += half_alpha * fx;
-      f[iH2][1] += half_alpha * fy;
-      if (zforce_active) f[iH2][2] += half_alpha * fz;
+      f[iH2].x += half_alpha * fx;
+      f[iH2].y += half_alpha * fy;
+      if (zforce_active) f[iH2].z += half_alpha * fz;
     }
   }
 }

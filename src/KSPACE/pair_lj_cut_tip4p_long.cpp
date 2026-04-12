@@ -37,6 +37,10 @@
 using namespace LAMMPS_NS;
 using namespace EwaldConst;
 
+using dbl3_t = struct {
+  double x, y, z;
+};
+
 /* ---------------------------------------------------------------------- */
 
 PairLJCutTIP4PLong::PairLJCutTIP4PLong(LAMMPS *lmp) :
@@ -119,7 +123,8 @@ void PairLJCutTIP4PLong::compute(int eflag, int vflag)
 template <int CTABLE, int EVFLAG, int EFLAG, int VFLAG>
 void PairLJCutTIP4PLong::eval()
 {
-  double **x = atom->x;
+  const auto * _noalias const x = (dbl3_t *) atom->x[0];
+  double **x_d = atom->x;
   double *q = atom->q;
   tagint *tag = atom->tag;
   int *type = atom->type;
@@ -133,16 +138,16 @@ void PairLJCutTIP4PLong::eval()
   for (int ii = 0; ii < inum; ii++) {
     const int i = ilist[ii];
     const double qtmp = q[i];
-    const double xtmp = x[i][0];
-    const double ytmp = x[i][1];
-    const double ztmp = x[i][2];
+    const double xtmp = x[i].x;
+    const double ytmp = x[i].y;
+    const double ztmp = x[i].z;
     const int itype = type[i];
     int *jlist = firstneigh[i];
     const int jnum = numneigh[i];
 
     if (itype == typeO) {
       int iH1, iH2;
-      double *x1 = tip4p_site(i,iH1,iH2,x,tag,type);
+      double *x1 = tip4p_site(i,iH1,iH2,x_d,tag,type);
       const double site_delx = x1[0] - xtmp;
       const double site_dely = x1[1] - ytmp;
       const double site_delz = x1[2] - ztmp;
@@ -152,10 +157,10 @@ void PairLJCutTIP4PLong::eval()
       eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,1,0>(i,itype,qtmp,xtmp,ytmp,ztmp,iH1,iH2,x1,jlist,jnum,
                                             nlocal,cut_coulsq_i_h,cut_coulsqplus);
     } else if (itype == typeH) {
-      eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,0,1>(i,itype,qtmp,xtmp,ytmp,ztmp,-1,-1,x[i],jlist,jnum,
+      eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,0,1>(i,itype,qtmp,xtmp,ytmp,ztmp,-1,-1,x_d[i],jlist,jnum,
                                             nlocal,cut_coulsq,cut_coulsqplus);
     } else {
-      eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,0,0>(i,itype,qtmp,xtmp,ytmp,ztmp,-1,-1,x[i],jlist,jnum,
+      eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,0,0>(i,itype,qtmp,xtmp,ytmp,ztmp,-1,-1,x_d[i],jlist,jnum,
                                             nlocal,cut_coulsq,cut_coulsqplus);
     }
   }
@@ -176,10 +181,12 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
   double factor_coul;
   double grij, expm2, prefactor, t, erfc;
   double fO[3], fH[3], fd[3], v[6];
-  double *x2, *xH1, *xH2;
+  double *x2;
+  const dbl3_t *xH1, *xH2;
 
-  double **f = atom->f;
-  double **x = atom->x;
+  auto * _noalias const f = (dbl3_t *) atom->f[0];
+  const auto * _noalias const x = (dbl3_t *) atom->x[0];
+  double **x_d = atom->x;
   double *q = atom->q;
   tagint *tag = atom->tag;
   int *type = atom->type;
@@ -210,9 +217,9 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
     factor_coul = special_coul[sb];
     j &= NEIGHMASK;
 
-    delx = xtmp - x[j][0];
-    dely = ytmp - x[j][1];
-    delz = ztmp - x[j][2];
+    delx = xtmp - x[j].x;
+    dely = ytmp - x[j].y;
+    delz = ztmp - x[j].z;
     rsq = delx*delx + dely*dely + delz*delz;
     jtype = type[j];
     const bool j_is_oxygen = (jtype == typeO);
@@ -226,12 +233,12 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
         forcelj = r6inv * (lj1_i[jtype]*r6inv - lj2_i[jtype]);
         forcelj *= factor_lj * r2inv;
 
-        f[i][0] += delx*forcelj;
-        f[i][1] += dely*forcelj;
-        f[i][2] += delz*forcelj;
-        f[j][0] -= delx*forcelj;
-        f[j][1] -= dely*forcelj;
-        f[j][2] -= delz*forcelj;
+        f[i].x += delx*forcelj;
+        f[i].y += dely*forcelj;
+        f[i].z += delz*forcelj;
+        f[j].x -= delx*forcelj;
+        f[j].y -= dely*forcelj;
+        f[j].z -= delz*forcelj;
 
         if constexpr (EFLAG) {
           evdwl = r6inv*(lj3_i[jtype]*r6inv-lj4_i[jtype]) - offset_i[jtype];
@@ -248,15 +255,15 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
 
     if (rsq < cut_coulsq_precheck) {
       if constexpr (I_WATER) {
-        if (j_is_oxygen) x2 = tip4p_site(j,jH1,jH2,x,tag,type);
-        else x2 = x[j];
+        if (j_is_oxygen) x2 = tip4p_site(j,jH1,jH2,x_d,tag,type);
+        else x2 = x_d[j];
 
         delx = x1[0] - x2[0];
         dely = x1[1] - x2[1];
         delz = x1[2] - x2[2];
         rsq = delx*delx + dely*dely + delz*delz;
       } else if (j_is_oxygen) {
-        x2 = tip4p_site(j,jH1,jH2,x,tag,type);
+        x2 = tip4p_site(j,jH1,jH2,x_d,tag,type);
         delx = x1[0] - x2[0];
         dely = x1[1] - x2[1];
         delz = x1[2] - x2[2];
@@ -299,9 +306,9 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
         }
 
         if constexpr (!I_WATER) {
-          f[i][0] += delx * cforce;
-          f[i][1] += dely * cforce;
-          f[i][2] += delz * cforce;
+          f[i].x += delx * cforce;
+          f[i].y += dely * cforce;
+          f[i].z += delz * cforce;
 
           if constexpr (VFLAG) {
             v[0] = xtmp * delx * cforce;
@@ -326,27 +333,27 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
           fH[1] = half_alpha * fd[1];
           fH[2] = half_alpha * fd[2];
 
-          f[i][0] += fO[0];
-          f[i][1] += fO[1];
-          f[i][2] += fO[2];
+          f[i].x += fO[0];
+          f[i].y += fO[1];
+          f[i].z += fO[2];
 
-          f[iH1][0] += fH[0];
-          f[iH1][1] += fH[1];
-          f[iH1][2] += fH[2];
+          f[iH1].x += fH[0];
+          f[iH1].y += fH[1];
+          f[iH1].z += fH[2];
 
-          f[iH2][0] += fH[0];
-          f[iH2][1] += fH[1];
-          f[iH2][2] += fH[2];
+          f[iH2].x += fH[0];
+          f[iH2].y += fH[1];
+          f[iH2].z += fH[2];
 
           if constexpr (VFLAG) {
-            xH1 = x[iH1];
-            xH2 = x[iH2];
-            v[0] = xtmp*fO[0] + xH1[0]*fH[0] + xH2[0]*fH[0];
-            v[1] = ytmp*fO[1] + xH1[1]*fH[1] + xH2[1]*fH[1];
-            v[2] = ztmp*fO[2] + xH1[2]*fH[2] + xH2[2]*fH[2];
-            v[3] = xtmp*fO[1] + xH1[0]*fH[1] + xH2[0]*fH[1];
-            v[4] = xtmp*fO[2] + xH1[0]*fH[2] + xH2[0]*fH[2];
-            v[5] = ytmp*fO[2] + xH1[1]*fH[2] + xH2[1]*fH[2];
+            xH1 = &x[iH1];
+            xH2 = &x[iH2];
+            v[0] = xtmp*fO[0] + xH1->x*fH[0] + xH2->x*fH[0];
+            v[1] = ytmp*fO[1] + xH1->y*fH[1] + xH2->y*fH[1];
+            v[2] = ztmp*fO[2] + xH1->z*fH[2] + xH2->z*fH[2];
+            v[3] = xtmp*fO[1] + xH1->x*fH[1] + xH2->x*fH[1];
+            v[4] = xtmp*fO[2] + xH1->x*fH[2] + xH2->x*fH[2];
+            v[5] = ytmp*fO[2] + xH1->y*fH[2] + xH2->y*fH[2];
           }
           if constexpr (EVFLAG) {
             vlist[n++] = i;
@@ -356,17 +363,17 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
         }
 
         if (!j_is_oxygen) {
-          f[j][0] -= delx * cforce;
-          f[j][1] -= dely * cforce;
-          f[j][2] -= delz * cforce;
+          f[j].x -= delx * cforce;
+          f[j].y -= dely * cforce;
+          f[j].z -= delz * cforce;
 
           if constexpr (VFLAG) {
-            v[0] -= x[j][0] * delx * cforce;
-            v[1] -= x[j][1] * dely * cforce;
-            v[2] -= x[j][2] * delz * cforce;
-            v[3] -= x[j][0] * dely * cforce;
-            v[4] -= x[j][0] * delz * cforce;
-            v[5] -= x[j][1] * delz * cforce;
+            v[0] -= x[j].x * delx * cforce;
+            v[1] -= x[j].y * dely * cforce;
+            v[2] -= x[j].z * delz * cforce;
+            v[3] -= x[j].x * dely * cforce;
+            v[4] -= x[j].x * delz * cforce;
+            v[5] -= x[j].y * delz * cforce;
           }
           if constexpr (EVFLAG) vlist[n++] = j;
 
@@ -385,27 +392,27 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
           fH[1] = half_alpha * fd[1];
           fH[2] = half_alpha * fd[2];
 
-          f[j][0] += fO[0];
-          f[j][1] += fO[1];
-          f[j][2] += fO[2];
+          f[j].x += fO[0];
+          f[j].y += fO[1];
+          f[j].z += fO[2];
 
-          f[jH1][0] += fH[0];
-          f[jH1][1] += fH[1];
-          f[jH1][2] += fH[2];
+          f[jH1].x += fH[0];
+          f[jH1].y += fH[1];
+          f[jH1].z += fH[2];
 
-          f[jH2][0] += fH[0];
-          f[jH2][1] += fH[1];
-          f[jH2][2] += fH[2];
+          f[jH2].x += fH[0];
+          f[jH2].y += fH[1];
+          f[jH2].z += fH[2];
 
           if constexpr (VFLAG) {
-            xH1 = x[jH1];
-            xH2 = x[jH2];
-            v[0] += x[j][0]*fO[0] + xH1[0]*fH[0] + xH2[0]*fH[0];
-            v[1] += x[j][1]*fO[1] + xH1[1]*fH[1] + xH2[1]*fH[1];
-            v[2] += x[j][2]*fO[2] + xH1[2]*fH[2] + xH2[2]*fH[2];
-            v[3] += x[j][0]*fO[1] + xH1[0]*fH[1] + xH2[0]*fH[1];
-            v[4] += x[j][0]*fO[2] + xH1[0]*fH[2] + xH2[0]*fH[2];
-            v[5] += x[j][1]*fO[2] + xH1[1]*fH[2] + xH2[1]*fH[2];
+            xH1 = &x[jH1];
+            xH2 = &x[jH2];
+            v[0] += x[j].x*fO[0] + xH1->x*fH[0] + xH2->x*fH[0];
+            v[1] += x[j].y*fO[1] + xH1->y*fH[1] + xH2->y*fH[1];
+            v[2] += x[j].z*fO[2] + xH1->z*fH[2] + xH2->z*fH[2];
+            v[3] += x[j].x*fO[1] + xH1->x*fH[1] + xH2->x*fH[1];
+            v[4] += x[j].x*fO[2] + xH1->x*fH[2] + xH2->x*fH[2];
+            v[5] += x[j].y*fO[2] + xH1->y*fH[2] + xH2->y*fH[2];
           }
           if constexpr (EVFLAG) {
             vlist[n++] = j;
