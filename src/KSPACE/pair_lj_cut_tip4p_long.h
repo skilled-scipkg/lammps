@@ -49,6 +49,11 @@ class PairLJCutTIP4PLong : public PairLJCutCoulLong {
                        // 2 = 0 if site loc not yet computed, 1 if yes
   double **newsite;    // locations of charge sites
 
+  template <int, int, int, int> void eval();
+  template <int, int, int, int, int>
+  void eval_i(int, int, double, double, double, double, int, int, double *, int *, int, int,
+              double);
+  double *tip4p_site(int, int &, int &, double **, tagint *, int *);
   void compute_newsite(double *, double *, double *, double *);
 };
 
