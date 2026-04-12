@@ -42,6 +42,7 @@ class AngleHarmonic : public Angle {
   double *k, *theta0;
 
   virtual void allocate();
+  void eval_one_type_hot(int);
   template <int EVFLAG, int EFLAG, int NEWTON_BOND> void eval(int);
   template <int EVFLAG, int EFLAG, int NEWTON_BOND> void eval_one_type(int);
 };
