@@ -27,6 +27,7 @@ namespace LAMMPS_NS {
 class PPPMTIP4P : public PPPM {
  public:
   PPPMTIP4P(class LAMMPS *);
+  ~PPPMTIP4P() override;
   void init() override;
 
  protected:
@@ -38,6 +39,14 @@ class PPPMTIP4P : public PPPM {
   void slabcorr() override;
 
  private:
+  int tip4p_cache_nmax;
+  int *tip4p_h1;
+  int *tip4p_h2;
+  int *tip4p_cache_valid;
+  double **tip4p_xm;
+
+  void grow_tip4p_cache();
+  void find_M_cached(int, int &, int &, double *&);
   void find_M(int, int &, int &, double *);
 };
 

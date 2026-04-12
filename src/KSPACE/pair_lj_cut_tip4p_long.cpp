@@ -173,7 +173,7 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
   int vlist[6];
   double delx, dely, delz, evdwl, ecoul, fraction, table;
   double r, rsq, r2inv, r6inv, forcecoul, forcelj, cforce;
-  double factor_coul, factor_lj;
+  double factor_coul;
   double grij, expm2, prefactor, t, erfc;
   double fO[3], fH[3], fd[3], v[6];
   double *x2, *xH1, *xH2;
@@ -206,8 +206,8 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
 
   for (jj = 0; jj < jnum; jj++) {
     j = jlist[jj];
-    factor_lj = special_lj[sbmask(j)];
-    factor_coul = special_coul[sbmask(j)];
+    const int sb = sbmask(j);
+    factor_coul = special_coul[sb];
     j &= NEIGHMASK;
 
     delx = xtmp - x[j][0];
@@ -216,9 +216,11 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
     rsq = delx*delx + dely*dely + delz*delz;
     jtype = type[j];
     const bool j_is_oxygen = (jtype == typeO);
+    const bool j_is_hydrogen = (jtype == typeH);
 
     if constexpr (!I_HYDROGEN) {
-      if (rsq < cut_ljsq_i[jtype]) {
+      if (!j_is_hydrogen && rsq < cut_ljsq_i[jtype]) {
+        const double factor_lj = special_lj[sb];
         r2inv = 1.0/rsq;
         r6inv = r2inv*r2inv*r2inv;
         forcelj = r6inv * (lj1_i[jtype]*r6inv - lj2_i[jtype]);
