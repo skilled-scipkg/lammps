@@ -30,6 +30,14 @@
 
 using namespace LAMMPS_NS;
 
+using dbl3_t = struct {
+  double x, y, z;
+};
+
+using int3_t = struct {
+  int a, b, t;
+};
+
 /* ---------------------------------------------------------------------- */
 
 BondClass2::BondClass2(LAMMPS *lmp) : Bond(lmp)
@@ -56,59 +64,84 @@ BondClass2::~BondClass2()
 
 void BondClass2::compute(int eflag, int vflag)
 {
-  int i1,i2,n,type;
-  double delx,dely,delz,ebond,fbond;
-  double rsq,r,dr,dr2,dr3,dr4,de_bond;
-
-  ebond = 0.0;
-  ev_init(eflag,vflag);
-
-  double **x = atom->x;
-  double **f = atom->f;
-  int **bondlist = neighbor->bondlist;
   int nbondlist = neighbor->nbondlist;
-  int nlocal = atom->nlocal;
   int newton_bond = force->newton_bond;
 
-  for (n = 0; n < nbondlist; n++) {
-    i1 = bondlist[n][0];
-    i2 = bondlist[n][1];
-    type = bondlist[n][2];
+  ev_init(eflag,vflag);
 
-    delx = x[i1][0] - x[i2][0];
-    dely = x[i1][1] - x[i2][1];
-    delz = x[i1][2] - x[i2][2];
+  if (nbondlist <= 0) return;
+
+  if (evflag) {
+    if (eflag) {
+      if (newton_bond) eval<1,1,1>(nbondlist);
+      else eval<1,1,0>(nbondlist);
+    } else {
+      if (newton_bond) eval<1,0,1>(nbondlist);
+      else eval<1,0,0>(nbondlist);
+    }
+  } else {
+    if (newton_bond) eval<0,0,1>(nbondlist);
+    else eval<0,0,0>(nbondlist);
+  }
+}
+
+template <int EVFLAG, int EFLAG, int NEWTON_BOND>
+void BondClass2::eval(int nbondlist)
+{
+  int i1, i2, type;
+  double delx, dely, delz, ebond, fbond;
+  double rsq, r, dr, dr2, dr3, dr4, de_bond;
+
+  const auto *_noalias const x = (dbl3_t *) atom->x[0];
+  auto *_noalias const f = (dbl3_t *) atom->f[0];    // NOLINT
+  const int3_t *_noalias const bondlist = (int3_t *) neighbor->bondlist[0];
+  const int nlocal = atom->nlocal;
+  const double *_noalias const coeff_r0 = r0;
+  const double *_noalias const coeff_k2 = k2;
+  const double *_noalias const coeff_k3 = k3;
+  const double *_noalias const coeff_k4 = k4;
+
+  ebond = 0.0;
+
+  for (int n = 0; n < nbondlist; n++) {
+    i1 = bondlist[n].a;
+    i2 = bondlist[n].b;
+    type = bondlist[n].t;
+
+    delx = x[i1].x - x[i2].x;
+    dely = x[i1].y - x[i2].y;
+    delz = x[i1].z - x[i2].z;
 
     rsq = delx*delx + dely*dely + delz*delz;
     r = sqrt(rsq);
-    dr = r - r0[type];
+    dr = r - coeff_r0[type];
     dr2 = dr*dr;
     dr3 = dr2*dr;
     dr4 = dr3*dr;
 
     // force & energy
 
-    de_bond = 2.0*k2[type]*dr + 3.0*k3[type]*dr2 + 4.0*k4[type]*dr3;
+    de_bond = 2.0*coeff_k2[type]*dr + 3.0*coeff_k3[type]*dr2 + 4.0*coeff_k4[type]*dr3;
     if (r > 0.0) fbond = -de_bond/r;
     else fbond = 0.0;
 
-    if (eflag) ebond = k2[type]*dr2 + k3[type]*dr3 + k4[type]*dr4;
+    if (EFLAG) ebond = coeff_k2[type]*dr2 + coeff_k3[type]*dr3 + coeff_k4[type]*dr4;
 
     // apply force to each of 2 atoms
 
-    if (newton_bond || i1 < nlocal) {
-      f[i1][0] += delx*fbond;
-      f[i1][1] += dely*fbond;
-      f[i1][2] += delz*fbond;
+    if (NEWTON_BOND || i1 < nlocal) {
+      f[i1].x += delx*fbond;
+      f[i1].y += dely*fbond;
+      f[i1].z += delz*fbond;
     }
 
-    if (newton_bond || i2 < nlocal) {
-      f[i2][0] -= delx*fbond;
-      f[i2][1] -= dely*fbond;
-      f[i2][2] -= delz*fbond;
+    if (NEWTON_BOND || i2 < nlocal) {
+      f[i2].x -= delx*fbond;
+      f[i2].y -= dely*fbond;
+      f[i2].z -= delz*fbond;
     }
 
-    if (evflag) ev_tally(i1,i2,nlocal,newton_bond,ebond,fbond,delx,dely,delz);
+    if (EVFLAG) ev_tally(i1,i2,nlocal,NEWTON_BOND,ebond,fbond,delx,dely,delz);
   }
 }
 

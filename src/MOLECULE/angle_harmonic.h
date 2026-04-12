@@ -42,6 +42,7 @@ class AngleHarmonic : public Angle {
   double *k, *theta0;
 
   virtual void allocate();
+  template <int EVFLAG, int EFLAG, int NEWTON_BOND> void eval(int);
 };
 
 }    // namespace LAMMPS_NS
