@@ -20,6 +20,7 @@
 
 #include "atom.h"
 #include "neighbor.h"
+#include "update.h"
 #include "comm.h"
 #include "force.h"
 #include "memory.h"
@@ -27,6 +28,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <vector>
 
 using namespace LAMMPS_NS;
 
@@ -37,6 +39,19 @@ using dbl3_t = struct {
 using int3_t = struct {
   int a, b, t;
 };
+
+namespace LAMMPS_NS {
+std::vector<int> bond_class2_hot_i1;
+std::vector<int> bond_class2_hot_i2;
+std::vector<double> bond_class2_hot_delx;
+std::vector<double> bond_class2_hot_dely;
+std::vector<double> bond_class2_hot_delz;
+std::vector<double> bond_class2_hot_rsq;
+std::vector<double> bond_class2_hot_r;
+bigint bond_class2_hot_timestep = -1;
+int bond_class2_hot_nbondlist = 0;
+bool bond_class2_hot_valid = false;
+}    // namespace LAMMPS_NS
 
 /* ---------------------------------------------------------------------- */
 
@@ -67,6 +82,8 @@ void BondClass2::compute(int eflag, int vflag)
   int nbondlist = neighbor->nbondlist;
   int newton_bond = force->newton_bond;
   const int one_type = atom->nbondtypes == 1;
+
+  bond_class2_hot_valid = false;
 
   ev_init(eflag,vflag);
 
@@ -116,6 +133,16 @@ void BondClass2::eval_one_type_hot(int nbondlist)
   const double coeff_3k3 = 3.0 * k3[1];
   const double coeff_4k4 = 4.0 * k4[1];
 
+  bond_class2_hot_i1.resize(nbondlist);
+  bond_class2_hot_i2.resize(nbondlist);
+  bond_class2_hot_delx.resize(nbondlist);
+  bond_class2_hot_dely.resize(nbondlist);
+  bond_class2_hot_delz.resize(nbondlist);
+  bond_class2_hot_rsq.resize(nbondlist);
+  bond_class2_hot_r.resize(nbondlist);
+  bond_class2_hot_nbondlist = nbondlist;
+  bond_class2_hot_timestep = update->ntimestep;
+
   int n = 0;
 
   // Two-way unrolling gives the compiler more independent exact work around the sqrt/div pair.
@@ -136,6 +163,22 @@ void BondClass2::eval_one_type_hot(int nbondlist)
     const double rsq1 = delx1 * delx1 + dely1 * dely1 + delz1 * delz1;
     const double r0 = sqrt(rsq0);
     const double r1 = sqrt(rsq1);
+
+    bond_class2_hot_i1[n] = i1_0;
+    bond_class2_hot_i2[n] = i2_0;
+    bond_class2_hot_delx[n] = delx0;
+    bond_class2_hot_dely[n] = dely0;
+    bond_class2_hot_delz[n] = delz0;
+    bond_class2_hot_rsq[n] = rsq0;
+    bond_class2_hot_r[n] = r0;
+    bond_class2_hot_i1[n + 1] = i1_1;
+    bond_class2_hot_i2[n + 1] = i2_1;
+    bond_class2_hot_delx[n + 1] = delx1;
+    bond_class2_hot_dely[n + 1] = dely1;
+    bond_class2_hot_delz[n + 1] = delz1;
+    bond_class2_hot_rsq[n + 1] = rsq1;
+    bond_class2_hot_r[n + 1] = r1;
+
     const double dr0 = r0 - coeff_r0;
     const double dr1 = r1 - coeff_r0;
     const double dr20 = dr0 * dr0;
@@ -182,6 +225,15 @@ void BondClass2::eval_one_type_hot(int nbondlist)
 
     const double rsq = delx * delx + dely * dely + delz * delz;
     const double r = sqrt(rsq);
+
+    bond_class2_hot_i1[n] = i1;
+    bond_class2_hot_i2[n] = i2;
+    bond_class2_hot_delx[n] = delx;
+    bond_class2_hot_dely[n] = dely;
+    bond_class2_hot_delz[n] = delz;
+    bond_class2_hot_rsq[n] = rsq;
+    bond_class2_hot_r[n] = r;
+
     const double dr = r - coeff_r0;
     const double dr2 = dr * dr;
     const double dr3 = dr2 * dr;
@@ -201,6 +253,8 @@ void BondClass2::eval_one_type_hot(int nbondlist)
     f[i2].y -= fy;
     f[i2].z -= fz;
   }
+
+  bond_class2_hot_valid = true;
 }
 
 template <int EVFLAG, int EFLAG, int NEWTON_BOND>
