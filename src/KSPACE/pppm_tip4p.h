@@ -56,7 +56,19 @@ class PPPMTIP4P : public PPPM {
 
   void grow_tip4p_cache();
   void reset_tip4p_cache_stamps();
-  void find_M_cached(int, int &, int &, double *&);
+  void find_M_cached(int i, int &iH1, int &iH2, double *&xM)
+  {
+    Tip4pCache &cache = tip4p_cache[i];
+    if (cache.stamp != tip4p_cache_stamp) {
+      find_M_cached_slow(i,iH1,iH2,xM);
+      return;
+    }
+
+    iH1 = cache.iH1;
+    iH2 = cache.iH2;
+    xM = cache.xM;
+  }
+  void find_M_cached_slow(int, int &, int &, double *&);
   void find_M(int, int &, int &, double *);
 };
 

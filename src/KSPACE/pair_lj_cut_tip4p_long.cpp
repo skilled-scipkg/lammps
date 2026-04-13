@@ -514,36 +514,26 @@ void PairLJCutTIP4PLong::reset_tip4p_cache_stamps()
 
 /* ---------------------------------------------------------------------- */
 
-double *PairLJCutTIP4PLong::tip4p_site(int i, int &iH1, int &iH2, double **x, tagint *tag,
-                                       int *type)
+double *PairLJCutTIP4PLong::tip4p_site_slow(int i, int &iH1, int &iH2, double **x,
+                                            tagint *tag, int *type)
 {
   Tip4pSiteCache &cache = tip4p_cache[i];
 
-  if (cache.neigh_stamp != neigh_stamp) {
-    iH1 = atom->map(tag[i] + 1);
-    iH2 = atom->map(tag[i] + 2);
-    if (iH1 == -1 || iH2 == -1)
-      error->one(FLERR,"TIP4P hydrogen is missing");
-    if (type[iH1] != typeH || type[iH2] != typeH)
-      error->one(FLERR,"TIP4P hydrogen has incorrect atom type");
+  iH1 = atom->map(tag[i] + 1);
+  iH2 = atom->map(tag[i] + 2);
+  if (iH1 == -1 || iH2 == -1)
+    error->one(FLERR,"TIP4P hydrogen is missing");
+  if (type[iH1] != typeH || type[iH2] != typeH)
+    error->one(FLERR,"TIP4P hydrogen has incorrect atom type");
 
-    iH1 = domain->closest_image(i,iH1);
-    iH2 = domain->closest_image(i,iH2);
-    cache.iH1 = iH1;
-    cache.iH2 = iH2;
-    cache.neigh_stamp = neigh_stamp;
-    cache.site_stamp = 0;
+  iH1 = domain->closest_image(i,iH1);
+  iH2 = domain->closest_image(i,iH2);
+  cache.iH1 = iH1;
+  cache.iH2 = iH2;
+  cache.neigh_stamp = neigh_stamp;
 
-  } else {
-    iH1 = cache.iH1;
-    iH2 = cache.iH2;
-  }
-
-  if (cache.site_stamp != site_stamp) {
-    compute_newsite(x[i],x[iH1],x[iH2],cache.xM);
-    cache.site_stamp = site_stamp;
-  }
-
+  compute_newsite(x[i],x[iH1],x[iH2],cache.xM);
+  cache.site_stamp = site_stamp;
   return cache.xM;
 }
 

@@ -65,7 +65,22 @@ class PairLJCutTIP4PLong : public PairLJCutCoulLong {
               double, double);
   void grow_tip4p_cache();
   void reset_tip4p_cache_stamps();
-  double *tip4p_site(int, int &, int &, double **, tagint *, int *);
+  double *tip4p_site(int i, int &iH1, int &iH2, double **x, tagint *tag, int *type)
+  {
+    Tip4pSiteCache &cache = tip4p_cache[i];
+
+    if (cache.neigh_stamp != neigh_stamp) return tip4p_site_slow(i,iH1,iH2,x,tag,type);
+
+    iH1 = cache.iH1;
+    iH2 = cache.iH2;
+    if (cache.site_stamp != site_stamp) {
+      compute_newsite(x[i],x[iH1],x[iH2],cache.xM);
+      cache.site_stamp = site_stamp;
+    }
+
+    return cache.xM;
+  }
+  double *tip4p_site_slow(int, int &, int &, double **, tagint *, int *);
   void compute_newsite(double *, double *, double *, double *);
 };
 

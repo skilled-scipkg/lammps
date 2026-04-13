@@ -108,15 +108,13 @@ void PPPMTIP4P::reset_tip4p_cache_stamps()
 
 /* ---------------------------------------------------------------------- */
 
-void PPPMTIP4P::find_M_cached(int i, int &iH1, int &iH2, double *&xM)
+void PPPMTIP4P::find_M_cached_slow(int i, int &iH1, int &iH2, double *&xM)
 {
   if (atom->nmax > tip4p_cache_nmax) grow_tip4p_cache();
 
   Tip4pCache &cache = tip4p_cache[i];
-  if (cache.stamp != tip4p_cache_stamp) {
-    find_M(i,cache.iH1,cache.iH2,cache.xM);
-    cache.stamp = tip4p_cache_stamp;
-  }
+  find_M(i,cache.iH1,cache.iH2,cache.xM);
+  cache.stamp = tip4p_cache_stamp;
 
   iH1 = cache.iH1;
   iH2 = cache.iH2;
