@@ -33,6 +33,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 using namespace LAMMPS_NS;
 using namespace EwaldConst;
@@ -56,6 +57,9 @@ PairLJCutTIP4PLong::PairLJCutTIP4PLong(LAMMPS *lmp) :
   nmax = 0;
   hneigh = nullptr;
   newsite = nullptr;
+  neigh_stamp = 1;
+  site_stamp = 1;
+  tip4p_cache = nullptr;
 
   // TIP4P cannot compute virial as F dot r
   // due to finding bonded H atoms which are not near O atom
@@ -69,6 +73,7 @@ PairLJCutTIP4PLong::~PairLJCutTIP4PLong()
 {
   memory->destroy(hneigh);
   memory->destroy(newsite);
+  memory->destroy(tip4p_cache);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -77,23 +82,15 @@ void PairLJCutTIP4PLong::compute(int eflag, int vflag)
 {
   ev_init(eflag,vflag);
 
-  // reallocate hneigh & newsite if necessary
-  // initialize hneigh[0] to -1 on steps when reneighboring occurred
-  // initialize hneigh[2] to 0 every step
+  grow_tip4p_cache();
 
-  const int nlocal = atom->nlocal;
-  const int nall = nlocal + atom->nghost;
+  if (site_stamp == std::numeric_limits<int>::max()) reset_tip4p_cache_stamps();
+  ++site_stamp;
 
-  if (atom->nmax > nmax) {
-    nmax = atom->nmax;
-    memory->destroy(hneigh);
-    memory->create(hneigh,nmax,3,"pair:hneigh");
-    memory->destroy(newsite);
-    memory->create(newsite,nmax,3,"pair:newsite");
+  if (neighbor->ago == 0) {
+    if (neigh_stamp == std::numeric_limits<int>::max()) reset_tip4p_cache_stamps();
+    ++neigh_stamp;
   }
-  if (neighbor->ago == 0)
-    for (int i = 0; i < nall; i++) hneigh[i][0] = -1;
-  for (int i = 0; i < nall; i++) hneigh[i][2] = 0;
 
   if (!ncoultablebits) {
     if (evflag) {
@@ -134,6 +131,7 @@ void PairLJCutTIP4PLong::eval()
   const int inum = list->inum;
   const int nlocal = atom->nlocal;
   const double cut_coulsqplus = (cut_coul+2.0*qdist) * (cut_coul+2.0*qdist);
+  const bool pure_water = (atom->ntypes == 2);
 
   for (int ii = 0; ii < inum; ii++) {
     const int i = ilist[ii];
@@ -154,21 +152,32 @@ void PairLJCutTIP4PLong::eval()
       const double cut_coul_plus_i_site =
         cut_coul + sqrt(site_delx*site_delx + site_dely*site_dely + site_delz*site_delz);
       const double cut_coulsq_i_h = cut_coul_plus_i_site * cut_coul_plus_i_site;
-      eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,1,0>(i,itype,qtmp,xtmp,ytmp,ztmp,iH1,iH2,x1,jlist,jnum,
-                                            nlocal,cut_coulsq_i_h,cut_coulsqplus);
+      if (pure_water)
+        eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,1,0,1>(i,itype,qtmp,xtmp,ytmp,ztmp,iH1,iH2,x1,jlist,
+                                                jnum,nlocal,cut_coulsq_i_h,
+                                                cut_coulsqplus);
+      else
+        eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,1,0,0>(i,itype,qtmp,xtmp,ytmp,ztmp,iH1,iH2,x1,jlist,
+                                                jnum,nlocal,cut_coulsq_i_h,
+                                                cut_coulsqplus);
     } else if (itype == typeH) {
-      eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,0,1>(i,itype,qtmp,xtmp,ytmp,ztmp,-1,-1,x_d[i],jlist,jnum,
-                                            nlocal,cut_coulsq,cut_coulsqplus);
+      if (pure_water)
+        eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,0,1,1>(i,itype,qtmp,xtmp,ytmp,ztmp,-1,-1,x_d[i],jlist,
+                                                jnum,nlocal,cut_coulsq,cut_coulsqplus);
+      else
+        eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,0,1,0>(i,itype,qtmp,xtmp,ytmp,ztmp,-1,-1,x_d[i],jlist,
+                                                jnum,nlocal,cut_coulsq,cut_coulsqplus);
     } else {
-      eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,0,0>(i,itype,qtmp,xtmp,ytmp,ztmp,-1,-1,x_d[i],jlist,jnum,
-                                            nlocal,cut_coulsq,cut_coulsqplus);
+      eval_i<CTABLE,EVFLAG,EFLAG,VFLAG,0,0,0>(i,itype,qtmp,xtmp,ytmp,ztmp,-1,-1,x_d[i],jlist,
+                                              jnum,nlocal,cut_coulsq,cut_coulsqplus);
     }
   }
 }
 
 /* ---------------------------------------------------------------------- */
 
-template <int CTABLE, int EVFLAG, int EFLAG, int VFLAG, int I_WATER, int I_HYDROGEN>
+template <int CTABLE, int EVFLAG, int EFLAG, int VFLAG, int I_WATER, int I_HYDROGEN,
+          int PURE_WATER>
 void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, double ytmp,
                                 double ztmp, int iH1, int iH2, double *x1, int *jlist,
                                 int jnum, int nlocal, double cut_coulsq_i_h,
@@ -201,6 +210,12 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
   double *lj3_i = nullptr;
   double *lj4_i = nullptr;
   double *offset_i = nullptr;
+  double cut_ljsq_oo = 0.0;
+  double lj1_oo = 0.0;
+  double lj2_oo = 0.0;
+  double lj3_oo = 0.0;
+  double lj4_oo = 0.0;
+  double offset_oo = 0.0;
 
   if constexpr (!I_HYDROGEN) {
     cut_ljsq_i = cut_ljsq[itype];
@@ -209,12 +224,22 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
     lj3_i = lj3[itype];
     lj4_i = lj4[itype];
     offset_i = offset[itype];
+
+    if constexpr (PURE_WATER) {
+      cut_ljsq_oo = cut_ljsq_i[typeO];
+      lj1_oo = lj1_i[typeO];
+      lj2_oo = lj2_i[typeO];
+      lj3_oo = lj3_i[typeO];
+      lj4_oo = lj4_i[typeO];
+      offset_oo = offset_i[typeO];
+    }
   }
 
   for (jj = 0; jj < jnum; jj++) {
     j = jlist[jj];
     const int sb = sbmask(j);
-    factor_coul = special_coul[sb];
+    const bool special = (sb != 0);
+    factor_coul = special ? special_coul[sb] : 1.0;
     j &= NEIGHMASK;
 
     delx = xtmp - x[j].x;
@@ -223,11 +248,33 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
     rsq = delx*delx + dely*dely + delz*delz;
     jtype = type[j];
     const bool j_is_oxygen = (jtype == typeO);
-    const bool j_is_hydrogen = (jtype == typeH);
 
     if constexpr (!I_HYDROGEN) {
-      if (!j_is_hydrogen && rsq < cut_ljsq_i[jtype]) {
-        const double factor_lj = special_lj[sb];
+      if constexpr (PURE_WATER) {
+        if (j_is_oxygen && rsq < cut_ljsq_oo) {
+          const double factor_lj = special ? special_lj[sb] : 1.0;
+          r2inv = 1.0/rsq;
+          r6inv = r2inv*r2inv*r2inv;
+          forcelj = r6inv * (lj1_oo*r6inv - lj2_oo);
+          forcelj *= factor_lj * r2inv;
+
+          f[i].x += delx*forcelj;
+          f[i].y += dely*forcelj;
+          f[i].z += delz*forcelj;
+          f[j].x -= delx*forcelj;
+          f[j].y -= dely*forcelj;
+          f[j].z -= delz*forcelj;
+
+          if constexpr (EFLAG) {
+            evdwl = r6inv*(lj3_oo*r6inv-lj4_oo) - offset_oo;
+            evdwl *= factor_lj;
+          } else evdwl = 0.0;
+
+          if constexpr (EVFLAG)
+            ev_tally(i,j,nlocal,1,evdwl,0.0,forcelj,delx,dely,delz);
+        }
+      } else if (jtype != typeH && rsq < cut_ljsq_i[jtype]) {
+        const double factor_lj = special ? special_lj[sb] : 1.0;
         r2inv = 1.0/rsq;
         r6inv = r2inv*r2inv*r2inv;
         forcelj = r6inv * (lj1_i[jtype]*r6inv - lj2_i[jtype]);
@@ -250,8 +297,7 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
       }
     }
 
-    double cut_coulsq_precheck = cut_coulsqplus;
-    if (!j_is_oxygen) cut_coulsq_precheck = cut_coulsq_i_h;
+    const double cut_coulsq_precheck = j_is_oxygen ? cut_coulsqplus : cut_coulsq_i_h;
 
     if (rsq < cut_coulsq_precheck) {
       if constexpr (I_WATER) {
@@ -439,10 +485,41 @@ void PairLJCutTIP4PLong::eval_i(int i, int itype, double qtmp, double xtmp, doub
 
 /* ---------------------------------------------------------------------- */
 
+void PairLJCutTIP4PLong::grow_tip4p_cache()
+{
+  if (atom->nmax <= nmax) return;
+
+  nmax = atom->nmax;
+  memory->destroy(tip4p_cache);
+  memory->create(tip4p_cache,nmax,"pair:tip4p_cache");
+
+  for (int i = 0; i < nmax; i++) {
+    tip4p_cache[i].neigh_stamp = 0;
+    tip4p_cache[i].site_stamp = 0;
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+
+void PairLJCutTIP4PLong::reset_tip4p_cache_stamps()
+{
+  for (int i = 0; i < nmax; i++) {
+    tip4p_cache[i].neigh_stamp = 0;
+    tip4p_cache[i].site_stamp = 0;
+  }
+
+  neigh_stamp = 1;
+  site_stamp = 1;
+}
+
+/* ---------------------------------------------------------------------- */
+
 double *PairLJCutTIP4PLong::tip4p_site(int i, int &iH1, int &iH2, double **x, tagint *tag,
                                        int *type)
 {
-  if (hneigh[i][0] < 0) {
+  Tip4pSiteCache &cache = tip4p_cache[i];
+
+  if (cache.neigh_stamp != neigh_stamp) {
     iH1 = atom->map(tag[i] + 1);
     iH2 = atom->map(tag[i] + 2);
     if (iH1 == -1 || iH2 == -1)
@@ -452,21 +529,22 @@ double *PairLJCutTIP4PLong::tip4p_site(int i, int &iH1, int &iH2, double **x, ta
 
     iH1 = domain->closest_image(i,iH1);
     iH2 = domain->closest_image(i,iH2);
-    compute_newsite(x[i],x[iH1],x[iH2],newsite[i]);
-    hneigh[i][0] = iH1;
-    hneigh[i][1] = iH2;
-    hneigh[i][2] = 1;
+    cache.iH1 = iH1;
+    cache.iH2 = iH2;
+    cache.neigh_stamp = neigh_stamp;
+    cache.site_stamp = 0;
 
   } else {
-    iH1 = hneigh[i][0];
-    iH2 = hneigh[i][1];
-    if (hneigh[i][2] == 0) {
-      hneigh[i][2] = 1;
-      compute_newsite(x[i],x[iH1],x[iH2],newsite[i]);
-    }
+    iH1 = cache.iH1;
+    iH2 = cache.iH2;
   }
 
-  return newsite[i];
+  if (cache.site_stamp != site_stamp) {
+    compute_newsite(x[i],x[iH1],x[iH2],cache.xM);
+    cache.site_stamp = site_stamp;
+  }
+
+  return cache.xM;
 }
 
 /* ----------------------------------------------------------------------
@@ -679,6 +757,6 @@ double PairLJCutTIP4PLong::memory_usage()
 {
   double bytes = (double)maxeatom * sizeof(double);
   bytes += (double)maxvatom*6 * sizeof(double);
-  bytes += (double)2 * nmax * sizeof(double);
+  bytes += (double)nmax * sizeof(Tip4pSiteCache);
   return bytes;
 }

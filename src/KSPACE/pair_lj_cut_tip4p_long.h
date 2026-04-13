@@ -39,20 +39,32 @@ class PairLJCutTIP4PLong : public PairLJCutCoulLong {
   double memory_usage() override;
 
  protected:
+  struct Tip4pSiteCache {
+    int iH1;
+    int iH2;
+    int neigh_stamp;
+    int site_stamp;
+    double xM[3];
+  };
+
   std::string typeH_str, typeO_str, typeA_str, typeB_str;
   int typeH, typeO;    // atom types of TIP4P water H and O atoms
   int typeA, typeB;    // angle and bond types of TIP4P water
   double alpha;        // geometric constraint parameter for TIP4P
 
   int nmax;            // info on off-oxygen charge sites
-  int **hneigh;        // 0,1 = indices of 2 H associated with O
-                       // 2 = 0 if site loc not yet computed, 1 if yes
-  double **newsite;    // locations of charge sites
+  int **hneigh;        // legacy OPT cache storage
+  double **newsite;    // legacy OPT cache storage
+  int neigh_stamp;
+  int site_stamp;
+  Tip4pSiteCache *tip4p_cache;
 
   template <int, int, int, int> void eval();
-  template <int, int, int, int, int, int>
+  template <int, int, int, int, int, int, int>
   void eval_i(int, int, double, double, double, double, int, int, double *, int *, int, int,
               double, double);
+  void grow_tip4p_cache();
+  void reset_tip4p_cache_stamps();
   double *tip4p_site(int, int &, int &, double **, tagint *, int *);
   void compute_newsite(double *, double *, double *, double *);
 };

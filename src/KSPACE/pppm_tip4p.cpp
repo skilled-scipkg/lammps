@@ -27,6 +27,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 using namespace LAMMPS_NS;
 using namespace MathConst;
@@ -50,20 +51,21 @@ PPPMTIP4P::PPPMTIP4P(LAMMPS *lmp) : PPPM(lmp)
   tip4pflag = 1;
 
   tip4p_cache_nmax = 0;
-  tip4p_h1 = nullptr;
-  tip4p_h2 = nullptr;
-  tip4p_cache_valid = nullptr;
-  tip4p_xm = nullptr;
+  tip4p_cache_stamp = 1;
+  tip4p_oxygen_count = 0;
+  tip4p_nonoxygen_count = 0;
+  tip4p_oxygen = nullptr;
+  tip4p_nonoxygen = nullptr;
+  tip4p_cache = nullptr;
 }
 
 /* ---------------------------------------------------------------------- */
 
 PPPMTIP4P::~PPPMTIP4P()
 {
-  memory->destroy(tip4p_h1);
-  memory->destroy(tip4p_h2);
-  memory->destroy(tip4p_cache_valid);
-  memory->destroy(tip4p_xm);
+  memory->destroy(tip4p_oxygen);
+  memory->destroy(tip4p_nonoxygen);
+  memory->destroy(tip4p_cache);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -86,14 +88,22 @@ void PPPMTIP4P::grow_tip4p_cache()
 
   tip4p_cache_nmax = atom->nmax;
 
-  memory->destroy(tip4p_h1);
-  memory->create(tip4p_h1,tip4p_cache_nmax,"pppm/tip4p:h1");
-  memory->destroy(tip4p_h2);
-  memory->create(tip4p_h2,tip4p_cache_nmax,"pppm/tip4p:h2");
-  memory->destroy(tip4p_cache_valid);
-  memory->create(tip4p_cache_valid,tip4p_cache_nmax,"pppm/tip4p:valid");
-  memory->destroy(tip4p_xm);
-  memory->create(tip4p_xm,tip4p_cache_nmax,3,"pppm/tip4p:xm");
+  memory->destroy(tip4p_oxygen);
+  memory->create(tip4p_oxygen,tip4p_cache_nmax,"pppm/tip4p:oxygen");
+  memory->destroy(tip4p_nonoxygen);
+  memory->create(tip4p_nonoxygen,tip4p_cache_nmax,"pppm/tip4p:nonoxygen");
+  memory->destroy(tip4p_cache);
+  memory->create(tip4p_cache,tip4p_cache_nmax,"pppm/tip4p:cache");
+
+  for (int i = 0; i < tip4p_cache_nmax; i++) tip4p_cache[i].stamp = 0;
+}
+
+/* ---------------------------------------------------------------------- */
+
+void PPPMTIP4P::reset_tip4p_cache_stamps()
+{
+  for (int i = 0; i < tip4p_cache_nmax; i++) tip4p_cache[i].stamp = 0;
+  tip4p_cache_stamp = 1;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -102,14 +112,15 @@ void PPPMTIP4P::find_M_cached(int i, int &iH1, int &iH2, double *&xM)
 {
   if (atom->nmax > tip4p_cache_nmax) grow_tip4p_cache();
 
-  if (!tip4p_cache_valid[i]) {
-    find_M(i,tip4p_h1[i],tip4p_h2[i],tip4p_xm[i]);
-    tip4p_cache_valid[i] = 1;
+  Tip4pCache &cache = tip4p_cache[i];
+  if (cache.stamp != tip4p_cache_stamp) {
+    find_M(i,cache.iH1,cache.iH2,cache.xM);
+    cache.stamp = tip4p_cache_stamp;
   }
 
-  iH1 = tip4p_h1[i];
-  iH2 = tip4p_h2[i];
-  xM = tip4p_xm[i];
+  iH1 = cache.iH1;
+  iH2 = cache.iH2;
+  xM = cache.xM;
 }
 
 /* ----------------------------------------------------------------------
@@ -131,10 +142,9 @@ void PPPMTIP4P::particle_map()
   const double boxloy = boxlo[1];
   const double boxloz = boxlo[2];
 
-  if (nlocal > 0) {
-    grow_tip4p_cache();
-    std::memset(tip4p_cache_valid,0,nlocal*sizeof(int));
-  }
+  if (nlocal > 0) grow_tip4p_cache();
+  if (tip4p_cache_stamp == std::numeric_limits<int>::max()) reset_tip4p_cache_stamps();
+  ++tip4p_cache_stamp;
 
   if (!std::isfinite(boxlo[0]) || !std::isfinite(boxlo[1]) || !std::isfinite(boxlo[2]))
     error->one(FLERR,"Non-numeric box dimensions - simulation unstable" + utils::errorurl(6));
@@ -186,9 +196,8 @@ void PPPMTIP4P::particle_map()
 
 void PPPMTIP4P::make_rho()
 {
-  int l,m,n,nx,ny,nz,iH1,iH2;
+  int i,l,m,n,nx,ny,nz;
   FFT_SCALAR dx,dy,dz,x0,y0,z0;
-  double *xM;
 
   // clear 3d density array
 
@@ -200,11 +209,9 @@ void PPPMTIP4P::make_rho()
   // (dx,dy,dz) = distance to "lower left" grid pt
   // (mx,my,mz) = global coords of moving stencil pt
 
-  int *type = atom->type;
   double *q = atom->q;
   const auto * _noalias const x = (dbl3_t *) atom->x[0];
   const auto * _noalias const p2g = (int3_t *) part2grid[0];
-  int nlocal = atom->nlocal;
   const int nx_out = nxhi_out - nxlo_out + 1;
   const int ny_out = nyhi_out - nylo_out + 1;
   const int nyz_out = nx_out * ny_out;
@@ -212,10 +219,13 @@ void PPPMTIP4P::make_rho()
   const double boxloy = boxlo[1];
   const double boxloz = boxlo[2];
 
-  for (int i = 0; i < nlocal; i++) {
+  int *type = atom->type;
+  const int nlocal = atom->nlocal;
+
+  for (i = 0; i < nlocal; i++) {
     double xix, xiy, xiz;
     if (type[i] == typeO) {
-      find_M_cached(i,iH1,iH2,xM);
+      const double *xM = tip4p_cache[i].xM;
       xix = xM[0];
       xiy = xM[1];
       xiz = xM[2];
@@ -256,10 +266,9 @@ void PPPMTIP4P::make_rho()
 
 void PPPMTIP4P::fieldforce_ik()
 {
-  int i,l,m,n,nx,ny,nz,iH1,iH2;
+  int i,l,m,n,nx,ny,nz;
   FFT_SCALAR dx,dy,dz,x0,y0,z0;
   FFT_SCALAR ekx,eky,ekz;
-  double *xM;
   double fx,fy,fz;
 
   // loop over my charges, interpolate electric field from nearby grid points
@@ -278,8 +287,6 @@ void PPPMTIP4P::fieldforce_ik()
   FFT_SCALAR *vdy = &vdy_brick[nzlo_out][nylo_out][nxlo_out];
   FFT_SCALAR *vdz = &vdz_brick[nzlo_out][nylo_out][nxlo_out];
 
-  int *type = atom->type;
-  int nlocal = atom->nlocal;
   const int nx_out = nxhi_out - nxlo_out + 1;
   const int ny_out = nyhi_out - nylo_out + 1;
   const int nyz_out = nx_out * ny_out;
@@ -287,13 +294,17 @@ void PPPMTIP4P::fieldforce_ik()
   const double boxloy = boxlo[1];
   const double boxloz = boxlo[2];
 
+  int *type = atom->type;
+  const int nlocal = atom->nlocal;
+
   for (i = 0; i < nlocal; i++) {
+    const Tip4pCache *cache = nullptr;
     double xix, xiy, xiz;
     if (type[i] == typeO) {
-      find_M_cached(i,iH1,iH2,xM);
-      xix = xM[0];
-      xiy = xM[1];
-      xiz = xM[2];
+      cache = &tip4p_cache[i];
+      xix = cache->xM[0];
+      xiy = cache->xM[1];
+      xiz = cache->xM[2];
     } else {
       xix = x[i].x;
       xiy = x[i].y;
@@ -326,10 +337,8 @@ void PPPMTIP4P::fieldforce_ik()
       }
     }
 
-    // convert E-field to force
-
     const double qfactor = qqrd2e * scale * q[i];
-    if (type[i] != typeO) {
+    if (cache == nullptr) {
       f[i].x += qfactor*ekx;
       f[i].y += qfactor*eky;
       if (zforce_active) f[i].z += qfactor*ekz;
@@ -343,13 +352,13 @@ void PPPMTIP4P::fieldforce_ik()
       f[i].y += fy * one_minus_alpha;
       if (zforce_active) f[i].z += fz * one_minus_alpha;
 
-      f[iH1].x += half_alpha * fx;
-      f[iH1].y += half_alpha * fy;
-      if (zforce_active) f[iH1].z += half_alpha * fz;
+      f[cache->iH1].x += half_alpha * fx;
+      f[cache->iH1].y += half_alpha * fy;
+      if (zforce_active) f[cache->iH1].z += half_alpha * fz;
 
-      f[iH2].x += half_alpha * fx;
-      f[iH2].y += half_alpha * fy;
-      if (zforce_active) f[iH2].z += half_alpha * fz;
+      f[cache->iH2].x += half_alpha * fx;
+      f[cache->iH2].y += half_alpha * fy;
+      if (zforce_active) f[cache->iH2].z += half_alpha * fz;
     }
   }
 }

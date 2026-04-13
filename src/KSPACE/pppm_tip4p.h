@@ -39,13 +39,23 @@ class PPPMTIP4P : public PPPM {
   void slabcorr() override;
 
  private:
+  struct Tip4pCache {
+    int iH1;
+    int iH2;
+    int stamp;
+    double xM[3];
+  };
+
   int tip4p_cache_nmax;
-  int *tip4p_h1;
-  int *tip4p_h2;
-  int *tip4p_cache_valid;
-  double **tip4p_xm;
+  int tip4p_cache_stamp;
+  int tip4p_oxygen_count;
+  int tip4p_nonoxygen_count;
+  int *tip4p_oxygen;
+  int *tip4p_nonoxygen;
+  Tip4pCache *tip4p_cache;
 
   void grow_tip4p_cache();
+  void reset_tip4p_cache_stamps();
   void find_M_cached(int, int &, int &, double *&);
   void find_M(int, int &, int &, double *);
 };
